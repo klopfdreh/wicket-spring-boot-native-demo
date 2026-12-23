@@ -15,18 +15,13 @@ public class WicketAotRuntimeHints implements RuntimeHintsRegistrar {
 
     @Override
     public void registerHints(@NonNull RuntimeHints hints, @Nullable ClassLoader classLoader) {
-        JarScanningRuntimeHintsRegistrarHelper jarScanningRuntimeHintsRegistrarHelper = new JarScanningRuntimeHintsRegistrarHelper();
-        jarScanningRuntimeHintsRegistrarHelper.registerClasspathResourcesAndClasses(
-                hints,
-                classLoader,
+        JarScanningRuntimeHintsRegistrarHelper jarScanningRuntimeHintsRegistrarHelper = new JarScanningRuntimeHintsRegistrarHelper(hints,classLoader);
+        jarScanningRuntimeHintsRegistrarHelper.registerJarClasspathResourcesAndClasses(
                 List.of("org/apache/wicket"),
-                List.of()
+                List.of(JarScanningRuntimeHintsRegistrarHelper.NOOP_EXTENSION)
         );
-        jarScanningRuntimeHintsRegistrarHelper.registerClasspathDirectoryResourcesAndClasses(
-                hints,
-                classLoader,
+        jarScanningRuntimeHintsRegistrarHelper.registerCompileClasspathDirectoryResourcesAndClasses(
                 "target/classes",
-                List.of("wicket/tests/components"),
                 List.of(".html")
         );
     }

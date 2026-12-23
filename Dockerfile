@@ -11,16 +11,16 @@ ENV MAIN_CLASS=wicket.tests.WicketNativeApplication
 ENV BINARY_NAME=wicketnative
 
 # AMD64
-#ENV NIK_TAR_GZ=bellsoft-liberica-vm-openjdk25.0.4.1+2-25.0.4.1+1-linux-amd64.tar.gz
-#ENV NIK_DOWNLOAD_URL=https://github.com/bell-sw/LibericaNIK/releases/download/25.0.4.1%2B1-25.0.4.1%2B2/${NIK_TAR_GZ}
-#ENV NIK_FOLDER=bellsoft-liberica-vm-openjdk25-25.0.4.1
-#ENV NIK_CHECKSUM=bfe1f9d2a3645c50e1b682fd3704da86c4a2193a
+#ENV NIK_TAR_GZ=bellsoft-liberica-vm-openjdk25.0.5.0.3+6-25.0.5.0.3+1-linux-amd64.tar.gz
+#ENV NIK_DOWNLOAD_URL=https://github.com/bell-sw/LibericaNIK/releases/download/25.0.5.0.3%2B1-25.0.5.0.3%2B6/${NIK_TAR_GZ}
+#ENV NIK_FOLDER=bellsoft-liberica-vm-openjdk25-25.0.5.0.3
+#ENV NIK_CHECKSUM=5dc4128681257de454b57f3d29e0ac3745c8d56b
 
 # ARM64
-ENV NIK_TAR_GZ=bellsoft-liberica-vm-openjdk25.0.4.1+2-25.0.4.1+1-linux-aarch64.tar.gz
-ENV NIK_DOWNLOAD_URL=https://github.com/bell-sw/LibericaNIK/releases/download/25.0.4.1%2B1-25.0.4.1%2B2/${NIK_TAR_GZ}
-ENV NIK_FOLDER=bellsoft-liberica-vm-openjdk25-25.0.4.1
-ENV NIK_CHECKSUM=302cdab6b8676fbd3e6451e9e6dcc0204bb31d2c
+ENV NIK_TAR_GZ=bellsoft-liberica-vm-openjdk25.0.5.0.3+6-25.0.5.0.3+1-linux-aarch64.tar.gz
+ENV NIK_DOWNLOAD_URL=https://github.com/bell-sw/LibericaNIK/releases/download/25.0.5.0.3%2B1-25.0.5.0.3%2B6/${NIK_TAR_GZ}
+ENV NIK_FOLDER=bellsoft-liberica-vm-openjdk25-25.0.5.0.3
+ENV NIK_CHECKSUM=aa097a729a8493e5760015725ace18853c32818f
 
 USER root
 

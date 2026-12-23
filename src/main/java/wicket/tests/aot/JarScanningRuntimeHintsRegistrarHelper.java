@@ -15,84 +15,105 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarInputStream;
+import java.util.regex.Pattern;
 
 /**
  * The JarScanningRuntimeHintsRegistrarHelper is used to scan all JAR files in the classpath and register relevant resources and classes for native image compilation.
  */
+//noinspection unused
+@SuppressWarnings({"unused", "UnusedReturnValue"})
 public class JarScanningRuntimeHintsRegistrarHelper {
 
     private static final Logger log = LoggerFactory.getLogger(JarScanningRuntimeHintsRegistrarHelper.class);
 
+    private final RuntimeHints hints;
+
+    private final ClassLoader classLoader;
+
+    public static final String NOOP_EXTENSION = "<NOOP>";
+
+    public JarScanningRuntimeHintsRegistrarHelper(@NonNull RuntimeHints hints, ClassLoader classLoader) {
+        this.hints = hints;
+        this.classLoader = classLoader;
+    }
+
+    /**
+     * Scans a targetPath directory recursively and registers all relevant resources and classes for native image compilation.
+     *
+     * @param targetPathString        the targetPath directory as String to scan recursively
+     * @param resourceExtensionsRegex the list of resource file extension regex to register
+     * @return the current instance of JarScanningRuntimeHintsRegistrarHelper for method chaining
+     */
+    public JarScanningRuntimeHintsRegistrarHelper registerCompileClasspathDirectoryResourcesAndClasses(String targetPathString, Collection<String> resourceExtensionsRegex) {
+        Path targetPath = Path.of(targetPathString);
+
+        if (!Files.isDirectory(targetPath)) {
+            log.warn("Classpath directory does not exist or is not a directory: {}", targetPath);
+            return this;
+        }
+
+        try (var pathToWalk = Files.walk(targetPath)) {
+            pathToWalk.filter(Files::isRegularFile).forEach(path -> {
+                String entryName = path
+                        .toString()
+                        .replace(File.separatorChar, '/')
+                        .replaceFirst("target/(test-)?classes/", "");
+
+                if (shouldRegisterAsResource(entryName, List.of(), resourceExtensionsRegex)) {
+                    registerResource(entryName);
+                }
+
+                if (shouldRegisterAsClass(entryName, List.of())) {
+                    registerClassForReflection(entryName, List.of());
+                }
+            });
+        } catch (IOException e) {
+            log.warn("Error while reading classpath directory: {}", targetPath, e);
+        }
+
+        return this;
+    }
+
     /**
      * Scans all JAR files in the classpath and registers relevant resources and classes for native image compilation.
      *
-     * @param hints              the RuntimeHints to register the hints into
-     * @param classLoader        the ClassLoader for loading classes
-     * @param packagesToScan     the list of packages to scan
-     * @param resourceExtensions the list of resource file extensions to register
+     * @param packagesToScan          the list of packages to scan
+     * @param resourceExtensionsRegex the list of resource file extensions to register
+     * @return the current instance of JarScanningRuntimeHintsRegistrarHelper for method chaining
+     *
      */
-    public void registerClasspathResourcesAndClasses(@NonNull RuntimeHints hints, ClassLoader classLoader, Collection<String> packagesToScan, Collection<String> resourceExtensions) {
+    public JarScanningRuntimeHintsRegistrarHelper registerJarClasspathResourcesAndClasses(Collection<String> packagesToScan, Collection<String> resourceExtensionsRegex) {
         Assert.state(!packagesToScan.isEmpty(), "packagesToScan must be not empty");
 
         String classPath = System.getProperty("java.class.path");
         String[] classpathEntries = classPath.split(File.pathSeparator);
 
-        Arrays.stream(classpathEntries)
-                .filter(entry -> entry.endsWith(".jar"))
-                .forEach(jarPath -> processJarFile(jarPath, hints, classLoader, packagesToScan, resourceExtensions));
-    }
-
-    /**
-     * Scans a classpath directory recursively and registers all relevant resources and classes for native image compilation.
-     *
-     * @param hints              the RuntimeHints to register the hints into
-     * @param classLoader        the ClassLoader for loading classes
-     * @param classPath          the classpath directory to scan recursively
-     * @param packagesToScan     the list of packages to scan
-     * @param resourceExtensions the list of resource file extensions to register
-     */
-    public void registerClasspathDirectoryResourcesAndClasses(@NonNull RuntimeHints hints, ClassLoader classLoader, String classPath, Collection<String> packagesToScan, Collection<String> resourceExtensions) {
-        Assert.state(!packagesToScan.isEmpty(), "packagesToScan must be not empty");
-
-        Path classPathDirectory = Path.of(classPath);
-
-        if (!Files.isDirectory(classPathDirectory)) {
-            log.warn("Classpath directory does not exist or is not a directory: {}", classPath);
-            return;
-        }
-
-        try (var pathToWalk = Files.walk(classPathDirectory)) {
-            pathToWalk
-                    .filter(Files::isRegularFile)
-                    .forEach(path -> processClasspathFile(path, classPathDirectory, hints, classLoader, packagesToScan, resourceExtensions));
-        } catch (IOException e) {
-            log.warn("Error while reading classpath directory: {}", classPath, e);
-        }
+        Arrays.stream(classpathEntries).filter(entry -> entry.endsWith(".jar")).forEach(jarPath -> processJarFile(jarPath, packagesToScan, resourceExtensionsRegex));
+        return this;
     }
 
     /**
      * Processes a single JAR file and registers all relevant resources and classes.
      *
-     * @param jarPath            the path to the JAR file
-     * @param hints              the RuntimeHints for registration
-     * @param classLoader        the ClassLoader for loading classes
-     * @param packagesToScan     the list of packages to scan
-     * @param resourceExtensions the list of resource file extensions to register
+     * @param jarPath                 the path to the JAR file
+     * @param packagesToScan          the list of packages to scan
+     * @param resourceExtensionsRegex the list of resource file extension regex to register
      */
-    private void processJarFile(String jarPath, @NonNull RuntimeHints hints, ClassLoader classLoader, Collection<String> packagesToScan, Collection<String> resourceExtensions) {
+    private void processJarFile(String jarPath, Collection<String> packagesToScan, Collection<String> resourceExtensionsRegex) {
         try (JarInputStream jarInputStream = new JarInputStream(Files.newInputStream(Path.of(jarPath)))) {
             JarEntry entry;
             while ((entry = jarInputStream.getNextJarEntry()) != null) {
                 String entryName = entry.getName();
 
-                if (shouldRegisterAsResource(entryName, packagesToScan, resourceExtensions)) {
-                    registerResource(hints, entryName);
+                if (shouldRegisterAsResource(entryName, packagesToScan, resourceExtensionsRegex)) {
+                    registerResource(entryName);
                 }
 
                 if (shouldRegisterAsClass(entryName, packagesToScan)) {
-                    registerClassForReflection(hints, classLoader, entryName, packagesToScan);
+                    registerClassForReflection(entryName, packagesToScan);
                 }
             }
         } catch (IOException e) {
@@ -101,51 +122,30 @@ public class JarScanningRuntimeHintsRegistrarHelper {
     }
 
     /**
-     * Processes a single file from a classpath directory and registers all relevant resources and classes.
-     *
-     * @param path               the path to the file
-     * @param classPathDirectory the root directory of the classpath
-     * @param hints              the RuntimeHints for registration
-     * @param classLoader        the ClassLoader for loading classes
-     * @param packagesToScan     the list of packages to scan
-     * @param resourceExtensions the list of resource file extensions to register
-     */
-    private void processClasspathFile(Path path, Path classPathDirectory, @NonNull RuntimeHints hints, ClassLoader classLoader, Collection<String> packagesToScan, Collection<String> resourceExtensions) {
-        String entryName = classPathDirectory.relativize(path).toString().replace(File.separatorChar, '/');
-
-        if (shouldRegisterAsResource(entryName, packagesToScan, resourceExtensions)) {
-            registerResource(hints, entryName);
-        }
-
-        if (shouldRegisterAsClass(entryName, packagesToScan)) {
-            registerClassForReflection(hints, classLoader, entryName, packagesToScan);
-        }
-    }
-
-    /**
      * Checks whether a JAR entry should be registered as a resource.
      *
-     * @param entryName          the name of the JAR entry
-     * @param packagesToScan     the list of packages to scan
-     * @param resourceExtensions the list of resource file extensions to register
+     * @param entryName               the name of the JAR entry
+     * @param packagesToScan          the list of packages to scan
+     * @param resourceExtensionsRegex the list of resource file extension regex to register
      * @return true if the resource should be registered
      */
-    private boolean shouldRegisterAsResource(String entryName, Collection<String> packagesToScan, Collection<String> resourceExtensions) {
+    private boolean shouldRegisterAsResource(String entryName, Collection<String> packagesToScan, Collection<String> resourceExtensionsRegex) {
         return !entryName.contains("package-info")
-                && !resourceExtensions.isEmpty()
-                && resourceExtensions.stream().anyMatch(entryName::endsWith)
-                && packagesToScan.stream().anyMatch(entryName::startsWith);
+                && !resourceExtensionsRegex.isEmpty()
+                && resourceExtensionsRegex.stream().anyMatch(regex -> Pattern.compile(regex + "$").matcher(entryName).find())
+                && (packagesToScan.isEmpty() || packagesToScan.stream().anyMatch(entryName::startsWith));
     }
 
     /**
      * Registers a resource in the RuntimeHints.
      *
-     * @param hints     the RuntimeHints for registration
      * @param entryName the name of the resource to register
+     * @return the current instance of JarScanningRuntimeHintsRegistrarHelper for method chaining
      */
-    public void registerResource(@NonNull RuntimeHints hints, String entryName) {
+    public JarScanningRuntimeHintsRegistrarHelper registerResource(String entryName) {
         log.info("Registered resource {}.", entryName);
         hints.resources().registerPattern(entryName);
+        return this;
     }
 
     /**
@@ -156,26 +156,22 @@ public class JarScanningRuntimeHintsRegistrarHelper {
      * @return true if the class should be registered
      */
     private boolean shouldRegisterAsClass(String entryName, Collection<String> packagesToScan) {
-        return !entryName.contains("package-info")
-                && entryName.endsWith(".class")
-                && packagesToScan.stream().anyMatch(entryName::startsWith);
+        return !entryName.contains("package-info") && entryName.endsWith(".class") && (packagesToScan.isEmpty() || packagesToScan.stream().anyMatch(entryName::startsWith));
     }
 
     /**
      * Registers a class for reflection and serialization.
      * For Hibernate classes (without inner classes), the array variants are additionally registered.
      *
-     * @param hints          the RuntimeHints for registration
-     * @param classLoader    the ClassLoader for loading classes
      * @param entryName      the name of the class entry in the JAR
      * @param packagesToScan the list of packages to scan
      */
-    private void registerClassForReflection(@NonNull RuntimeHints hints, ClassLoader classLoader, String entryName, Collection<String> packagesToScan) {
+    private void registerClassForReflection(String entryName, Collection<String> packagesToScan) {
         String className = convertEntryNameToClassName(entryName);
         log.info("Registered class {} for reflections and serialization.", className);
         hints.reflection().registerType(TypeReference.of(className), MemberCategory.values());
         if (shouldRegisterArrayClass(entryName, packagesToScan)) {
-            registerArrayClass(hints, classLoader, className);
+            registerArrayClass(className);
         }
     }
 
@@ -198,17 +194,15 @@ public class JarScanningRuntimeHintsRegistrarHelper {
      * @return true if the array class should be registered
      */
     private boolean shouldRegisterArrayClass(String entryName, Collection<String> packagesToScan) {
-        return !entryName.contains("$") && packagesToScan.stream().anyMatch(entryName::startsWith);
+        return !entryName.contains("$") && (packagesToScan.isEmpty() || packagesToScan.stream().anyMatch(entryName::startsWith));
     }
 
     /**
      * Registers the array variant of a class for reflection and serialization.
      *
-     * @param hints       the RuntimeHints for registration
-     * @param classLoader the ClassLoader for loading classes
      * @param className   the fully qualified class name
      */
-    private void registerArrayClass(@NonNull RuntimeHints hints, ClassLoader classLoader, String className) {
+    private void registerArrayClass(String className) {
         try {
             log.info("Registered array class {} for reflections and serialization.", className);
             Class<?> elementClass = Class.forName(className, false, classLoader);
@@ -222,10 +216,11 @@ public class JarScanningRuntimeHintsRegistrarHelper {
     /**
      * Registers a model class for reflection and serialization.
      *
-     * @param hints the RuntimeHints for registration
      * @param clazz the model class to register
+     * @return the current instance of JarScanningRuntimeHintsRegistrarHelper for method chaining
      */
-    public void registerSingleClassForReflection(@NonNull RuntimeHints hints, Class<?> clazz) {
+    public JarScanningRuntimeHintsRegistrarHelper registerSingleClassForReflection(Class<?> clazz) {
         hints.reflection().registerType(TypeReference.of(clazz), hint -> hint.withMembers(MemberCategory.values()));
+        return this;
     }
 }

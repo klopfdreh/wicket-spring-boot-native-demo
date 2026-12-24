@@ -7,7 +7,7 @@
 5. Access via browser: http://localhost:8080
 
 # Container
-![screenshot1.png](screenshot1.png)
+![screenshot1.png](Screenshot1.png)
 
 # Browser
 ![screenshot2](screenshot2.png)
